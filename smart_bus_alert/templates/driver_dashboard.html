@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}ஓட்டுநர் முகப்பு{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">ஓட்டுநர் GPS PORTAL</div>
+    <h1>வணக்கம், {{ driver.username }}</h1>
+    <p class="muted">பேருந்து எண் {{ driver.bus_number }} · {{ driver.route_name }}</p>
+  </div>
+</div>
+<section class="panel glass">
+  <h2>நேரலை இருப்பிடப் பகிர்வு</h2>
+  <p class="muted">பயணம் தொடங்கும்போது கீழே உள்ள தொடங்கு பொத்தானை அழுத்தவும். உங்கள் GPS இருப்பிடம் ஒவ்வொரு 5 விநாடிகளுக்கும் பகிரப்படும். பயணம் முடிந்ததும் நிறுத்து பொத்தானை அழுத்தவும்.</p>
+  <div class="tracking-actions">
+    <button class="btn btn-primary" id="startTracking" type="button" {% if driver.tracking_active %}disabled{% endif %}>பயணத்தைத் தொடங்கு</button>
+    <button class="btn btn-danger" id="stopTracking" type="button" {% if not driver.tracking_active %}disabled{% endif %}>நிறுத்து</button>
+    <span id="trackingStatus" class="status-pill" aria-live="polite">{% if driver.tracking_active %}இருப்பிடம் பகிரப்படுகிறது{% else %}பகிர்வு நிறுத்தப்பட்டுள்ளது{% endif %}</span>
+  </div>
+  <p id="gpsMessage" class="muted" aria-live="polite">{% if driver.tracking_active %}இருப்பிடத் தகவலுக்காக காத்திருக்கிறது…{% else %}இருப்பிட அனுமதி இன்னும் கேட்கப்படவில்லை.{% endif %}</p>
+  <div id="driverMap" class="live-map"></div>
+</section>
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+(() => {
+  const startButton = document.getElementById('startTracking');
+  const stopButton = document.getElementById('stopTracking');
+  const statusLabel = document.getElementById('trackingStatus');
+  const message = document.getElementById('gpsMessage');
+  const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+  let tracking = {{ 'true' if driver.tracking_active else 'false' }};
+  let watchId = null;
+  let lastSentAt = 0;
+  let map = null;
+  let marker = null;
+
+  function setState(active, text) {
+    tracking = active;
+    startButton.disabled = active;
+    stopButton.disabled = !active;
+    statusLabel.textContent = text || (active ? 'இருப்பிடம் பகிரப்படுகிறது' : 'பகிர்வு நிறுத்தப்பட்டுள்ளது');
+  }
+
+  async function api(url) {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'X-CSRFToken': csrfToken, 'Content-Type': 'application/json' },
+      credentials: 'same-origin'
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.ok) throw new Error(result.error || 'கோரிக்கையை நிறைவேற்ற முடியவில்லை');
+    return result;
+  }
+
+  function showPosition(position) {
+    const { latitude, longitude, accuracy } = position.coords;
+    message.textContent = `GPS செயல்பாட்டில் உள்ளது: ${latitude.toFixed(6)}, ${longitude.toFixed(6)} (துல்லியம் ±${Math.round(accuracy)} மீட்டர்)`;
+    if (window.L && document.getElementById('driverMap')) {
+      if (!map) {
+        map = L.map('driverMap').setView([latitude, longitude], 16);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+        marker = L.marker([latitude, longitude]).addTo(map);
+      } else {
+        marker.setLatLng([latitude, longitude]);
+        map.setView([latitude, longitude]);
+      }
+    }
+    const now = Date.now();
+    if (now - lastSentAt < 5000) return;
+    lastSentAt = now;
+    fetch('/api/driver/location', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+      credentials: 'same-origin',
+      body: JSON.stringify({ latitude, longitude, accuracy })
+    }).then(async response => {
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) throw new Error(result.error || 'இருப்பிடத்தை அனுப்ப முடியவில்லை');
+    }).catch(error => { message.textContent = `இருப்பிட அனுப்பல் பிழை: ${error.message}`; });
+  }
+
+  function showGpsError(error) {
+    const descriptions = {
+      1: 'இருப்பிட அனுமதி மறுக்கப்பட்டுள்ளது. உலாவி அமைப்புகளில் இருப்பிட அனுமதியை வழங்கவும்.',
+      2: 'தற்போதைய இருப்பிடத்தைக் கண்டறிய முடியவில்லை. GPS மற்றும் இணைய இணைப்பைச் சரிபார்க்கவும்.',
+      3: 'GPS கோரிக்கைக்கான நேரம் முடிந்தது. மீண்டும் முயற்சிக்கவும்.'
+    };
+    message.textContent = descriptions[error.code] || 'GPS இருப்பிடத்தைப் பெற முடியவில்லை.';
+  }
+
+  function beginGps() {
+    if (!navigator.geolocation) {
+      message.textContent = 'இந்த உலாவியில் GPS வசதி இல்லை.';
+      api('/api/driver/tracking/stop').catch(() => {});
+      setState(false, 'GPS கிடைக்கவில்லை');
+      return;
+    }
+    watchId = navigator.geolocation.watchPosition(showPosition, async error => {
+      showGpsError(error);
+      if (error.code === 1) {
+        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        try { await api('/api/driver/tracking/stop'); } catch (_) {}
+        setState(false, 'இருப்பிட அனுமதி தேவை');
+      }
+    }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
+  }
+
+  startButton.addEventListener('click', async () => {
+    startButton.disabled = true;
+    message.textContent = 'பயண இருப்பிடப் பகிர்வு தொடங்குகிறது…';
+    try {
+      await api('/api/driver/tracking/start');
+      setState(true, 'இருப்பிடம் பகிரப்படுகிறது');
+      message.textContent = 'GPS அனுமதி கேட்கப்படுகிறது…';
+      beginGps();
+    } catch (error) {
+      setState(false, 'பகிர்வு நிறுத்தப்பட்டுள்ளது');
+      message.textContent = error.message;
+    }
+  });
+
+  stopButton.addEventListener('click', async () => {
+    stopButton.disabled = true;
+    message.textContent = 'இருப்பிடப் பகிர்வு நிறுத்தப்படுகிறது…';
+    try {
+      await api('/api/driver/tracking/stop');
+      if (watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+      setState(false, 'பகிர்வு நிறுத்தப்பட்டது');
+      message.textContent = 'இருப்பிடப் பகிர்வு நிறுத்தப்பட்டது.';
+    } catch (error) {
+      setState(true, 'இருப்பிடம் பகிரப்படுகிறது');
+      message.textContent = error.message;
+    }
+  });
+
+  if (tracking) beginGps();
+})();
+</script>
+{% endblock %}

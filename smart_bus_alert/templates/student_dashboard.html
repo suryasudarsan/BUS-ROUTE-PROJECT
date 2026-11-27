@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}{% if student.language == 'ta' %}மாணவர் முகப்பு{% else %}Student Dashboard{% endif %}{% endblock %}
+{% block content %}
+{% set ta = student.language == 'ta' %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">{% if ta %}மாணவர் போக்குவரத்து தளம்{% else %}STUDENT TRANSPORT PORTAL{% endif %}</div>
+    <h1>{% if ta %}வணக்கம்{% else %}Welcome{% endif %}, {{ student.username }}</h1>
+    <p class="muted">{% if ta %}உங்கள் பேருந்து விவரங்கள் மற்றும் அறிவிப்புகள் இங்கே உள்ளன.{% else %}Here are your assigned bus details and relevant announcements.{% endif %}</p>
+  </div>
+  <form method="POST" action="{{ url_for('update_student_language') }}" class="language-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="studentLanguage">{% if ta %}மொழி{% else %}Language{% endif %}</label>
+    <select id="studentLanguage" name="language" onchange="this.form.submit()">
+      <option value="en" {% if not ta %}selected{% endif %}>English</option>
+      <option value="ta" {% if ta %}selected{% endif %}>தமிழ்</option>
+    </select>
+  </form>
+</div>
+
+<div class="grid two">
+  <section class="panel glass">
+    <h2>{% if ta %}எனது விவரங்கள்{% else %}My profile{% endif %}</h2>
+    <div class="detail"><span>{% if ta %}பதிவு எண்{% else %}Register number{% endif %}</span><b>{{ student.register_number }}</b></div>
+    <div class="detail"><span>{% if ta %}துறை{% else %}Department{% endif %}</span><b>{{ student.department }}</b></div>
+    <div class="detail"><span>{% if ta %}மின்னஞ்சல்{% else %}Email{% endif %}</span><b>{{ student.email }}</b></div>
+    <div class="detail"><span>{% if ta %}தொலைபேசி{% else %}Phone{% endif %}</span><b>{{ student.phone or ('பதிவு செய்யப்படவில்லை' if ta else 'Not registered') }}</b></div>
+  </section>
+  <section class="panel glass">
+    <h2>{% if ta %}ஒதுக்கப்பட்ட பேருந்து{% else %}Assigned bus{% endif %}</h2>
+    {% if student.bus_route_id %}
+      <div class="bus-number">{% if ta %}பேருந்து{% else %}BUS{% endif %} {{ student.bus_number }}</div>
+      <h3>{{ student.route_name }}</h3>
+      <div class="detail"><span>{% if ta %}புறப்படும் நேரம்{% else %}Departure time{% endif %}</span><b>{{ student.departure_time or ('அறிவிக்கப்படவில்லை' if ta else 'Not announced') }}</b></div>
+    {% else %}
+      <p class="muted">{% if ta %}பேருந்து வழித்தடம் ஒதுக்கப்படவில்லை. நிர்வாகியைத் தொடர்புகொள்ளவும்.{% else %}No bus route assigned. Please contact the administrator.{% endif %}</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="panel glass">
+  <h2>{% if ta %}சமீபத்திய பேருந்து அறிவிப்புகள்{% else %}Latest bus alerts{% endif %}</h2>
+  {% for a in alerts %}
+    <article class="alert-card">
+      <div class="alert-meta"><span class="tag">{{ a.alert_type }}</span><span>{{ a.affected_date }}</span></div>
+      <h3>{{ a.title }}</h3>
+      <p>{{ a.description }}</p>
+      <small>{% if ta %}வழித்தடம்{% else %}Route{% endif %}: {{ a.route_name or ('அனைத்து வழித்தடங்கள்' if ta else 'All routes') }}{% if a.bus_number %} · {% if ta %}பேருந்து{% else %}Bus{% endif %} {{ a.bus_number }}{% endif %}</small>
+      {% if a.alternative_bus_number %}<small>{% if ta %}மாற்றுப் பேருந்து{% else %}Alternative bus{% endif %}: {{ a.alternative_bus_number }} – {{ a.alternative_route_name }}</small>{% endif %}
+      <div class="delivery">{% if ta %}WhatsApp நிலை{% else %}WhatsApp status{% endif %}: <b>{{ (a.delivery_status or ('பதிவு இல்லை' if ta else 'Not recorded'))|title }}</b>{% if a.sent_at %} · {{ a.sent_at }}{% endif %}</div>
+    </article>
+  {% else %}
+    <p class="muted">{% if ta %}உங்கள் வழித்தடத்திற்கான அறிவிப்புகள் எதுவும் இல்லை.{% else %}No alerts for your assigned route.{% endif %}</p>
+  {% endfor %}
+</section>
+
+<section class="panel glass live-map-panel">
+  <h2>{% if ta %}நேரலை பேருந்து கண்காணிப்பு{% else %}Live bus tracking{% endif %}</h2>
+  <p class="muted">{% if ta %}ஓட்டுநர் இருப்பிடத்தைப் பகிரும்போது ஒவ்வொரு 5 விநாடிகளுக்கும் புதுப்பிக்கப்படும்.{% else %}Driver locations update every 5 seconds while tracking is active.{% endif %}</p>
+  <div id="liveBusMap" class="live-map"></div>
+  <div id="liveBusList" class="muted">{% if ta %}நேரலை பேருந்து இருப்பிடங்கள் ஏற்றப்படுகின்றன…{% else %}Loading live bus locations…{% endif %}</div>
+</section>
+{% endblock %}

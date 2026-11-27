@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Login{% endblock %}
+{% block content %}
+<section class="login-wrap">
+  <div class="login-card glass">
+    <div class="eyebrow">TRANSPORTATION COMMUNICATION PORTAL</div>
+    <h1>Smart Bus <span>Alert</span></h1>
+    <p class="muted">One secure login for administrators, faculty and students.</p>
+    <form method="POST" action="{{ url_for('login') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Username or Email</label>
+      <input name="identity" autocomplete="username" required placeholder="Enter username or email">
+      <label>Password</label>
+      <input type="password" name="password" autocomplete="current-password" required placeholder="Enter password">
+      <button class="btn btn-primary full" type="submit">Login to dashboard</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

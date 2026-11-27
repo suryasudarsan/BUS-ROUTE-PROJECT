@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Faculty Dashboard{% endblock %}
+{% block content %}
+<div class="page-head"><div><div class="eyebrow">TRANSPORT UPDATES</div><h1>Faculty Dashboard</h1><p class="muted">Publish an alert for a route or all students.</p></div></div>
+<div class="grid two">
+<section class="panel glass">
+<h2>Create bus alert</h2>
+<form method="POST" id="alertForm">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label>Announcement title</label><input name="title" id="alertTitle" required placeholder="e.g. Morning bus timing changed">
+<label>Alert type</label><select name="alert_type" id="alertType" required><option>Bus Cancellation</option><option>Route Change</option><option>College Holiday</option><option>Examination</option><option>Special Announcement</option></select>
+<label>Affected route</label><select name="route_id" id="alertRoute"><option value="">All routes / college-wide</option>{% for r in routes %}<option value="{{ r.id }}">Bus {{ r.bus_number }} – {{ r.route_name }}</option>{% endfor %}</select>
+<label>Alternative bus (optional)</label><select name="alternative_route_id" id="alternativeRoute"><option value="">Not specified</option>{% for r in routes %}<option value="{{ r.id }}">Bus {{ r.bus_number }} – {{ r.route_name }}</option>{% endfor %}</select>
+<label>Effective date</label><input type="date" name="affected_date" required>
+<label>Announcement description</label><textarea name="description" id="alertDescription" rows="5" required placeholder="Explain what students need to know..."></textarea>
+<button class="btn btn-primary" type="submit" onclick="return confirm('Publish this alert and attempt individual WhatsApp notifications?')">Publish alert & notify</button>
+</form>
+</section>
+<section class="panel glass">
+<h2>WhatsApp notification</h2>
+<p class="muted">The app attempts individual messages to active students assigned to the selected route. If WhatsApp credentials are missing, messages are marked failed/not sent; the app will not show fake success.</p>
+<div class="notice"><b>Important:</b> Cloud API acceptance is not the same as final delivery. Delivery webhooks are needed to track delivered/read status accurately.</div>
+<div class="preview"><span class="eyebrow">MESSAGE PREVIEW</span><pre id="messagePreview">GOJAN COLLEGE – BUS ALERT
+
+Your announcement will appear here as you fill in the form.
+
+Regards,
+GOJAN College Transportation Department</pre></div>
+</section>
+</div>
+<section class="panel glass"><h2>Your alert history</h2><div class="table-wrap"><table><thead><tr><th>Alert</th><th>Route</th><th>Effective date</th><th>Recipients</th><th>Accepted</th><th>Failed / not sent</th><th>WhatsApp</th></tr></thead><tbody>
+{% for a in alerts %}<tr><td><b>{{ a.title }}</b><small>{{ a.alert_type }} · {{ a.created_at }}</small></td><td>{{ a.route_name or 'All routes' }}{% if a.bus_number %}<small>Bus {{ a.bus_number }}</small>{% endif %}{% if a.alternative_bus_number %}<small>Alternative: Bus {{ a.alternative_bus_number }}</small>{% endif %}</td><td>{{ a.affected_date }}</td><td>{{ a.notification_count or 0 }}</td><td>{{ a.sent_count or 0 }}</td><td>{{ a.failed_count or 0 }}</td><td><a class="btn btn-primary btn-small" href="{{ url_for('whatsapp_share', alert_id=a.id) }}" target="_blank" rel="noopener">OPEN WHATSAPP</a></td></tr>{% else %}<tr><td colspan="7" class="muted">No alerts published yet.</td></tr>{% endfor %}
+</tbody></table></div></section>
+<section class="panel glass live-map-panel"><h2>Live bus tracking</h2><p class="muted">Driver locations update every 5 seconds while tracking is active.</p><div id="liveBusMap" class="live-map"></div><div id="liveBusList" class="muted">Loading live bus locations…</div></section>
+{% endblock %}

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard{% endblock %}
+{% block content %}
+<div class="page-head"><div><div class="eyebrow">SYSTEM CONTROL</div><h1>Admin Dashboard</h1><p class="muted">Manage accounts, bus routes and college-wide alerts.</p></div></div>
+<div class="stats">
+  {% for label,value in [('Students',stats.students),('Faculty',stats.faculty),('Drivers',stats.drivers),('Buses',stats.buses),('Routes',stats.routes),('Alerts',stats.alerts)] %}
+  <div class="stat glass"><span>{{ label }}</span><strong>{{ value }}</strong></div>
+  {% endfor %}
+</div>
+<div class="grid two">
+<section class="panel glass">
+  <h2>Create account</h2>
+  <form method="POST">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="create_user">
+    <label>Account role</label>
+    <select name="role" id="accountRole" required><option value="student">Student</option><option value="faculty">Faculty</option><option value="driver">Driver</option></select>
+    <label>Username</label><input name="username" required>
+    <label>Email</label><input type="email" name="email" required>
+    <label>Temporary password (minimum 8 characters)</label><input type="password" name="password" minlength="8" required>
+    <label>Phone (international format for WhatsApp, e.g. 919876543210)</label><input name="phone">
+    <div id="studentFields">
+      <label>Register number</label><input name="register_number">
+      <label>Department</label><input name="department">
+      <label>Assigned route</label>
+      <select name="bus_route_id"><option value="">Not assigned</option>{% for r in routes %}<option value="{{ r.id }}">{{ r.bus_number }} – {{ r.route_name }}</option>{% endfor %}</select>
+    </div>
+    <div id="facultyFields" hidden><label>Faculty department</label><input name="department_faculty"></div>
+    <div id="driverFields" hidden><label>Assigned bus route</label><select name="driver_route_id"><option value="">Select bus</option>{% for r in routes %}<option value="{{ r.id }}">Bus {{ r.bus_number }} – {{ r.route_name }}</option>{% endfor %}</select></div>
+    <button class="btn btn-primary" type="submit">Create account</button>
+  </form>
+</section>
+<section class="panel glass">
+  <h2>Add bus route</h2>
+  <form method="POST">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="create_route">
+    <label>Bus number</label><input name="bus_number" required>
+    <label>Route name</label><input name="route_name" required placeholder="e.g. Tambaram">
+    <label>Departure time</label><input type="time" name="departure_time">
+    <button class="btn btn-primary" type="submit">Add route</button>
+  </form>
+  <h3 class="subheading">Current routes</h3>
+  {% for r in routes %}
+  <div class="list-row"><span><b>Bus {{ r.bus_number }}</b> · {{ r.route_name }} <small>{{ r.departure_time or 'Time not set' }}</small></span>
+    <form method="POST" onsubmit="return confirm('Delete this route?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete_route"><input type="hidden" name="route_id" value="{{ r.id }}"><button class="btn btn-danger btn-small">Delete</button></form>
+  </div>
+  {% else %}<p class="muted">No routes created yet.</p>{% endfor %}
+</section>
+</div>
+<section class="panel glass">
+  <h2>User management</h2><p class="muted">Password reset and deletion controls are available to administrators only. Existing passwords are never displayed.</p>
+  <div class="table-wrap"><table><thead><tr><th>User</th><th>Role</th><th>Phone</th><th>Status</th><th>Route assignment</th><th>Action</th></tr></thead><tbody>
+  {% for u in users %}
+  <tr><td><b>{{ u.username }}</b><small>{{ u.email }}</small>{% if u.register_number %}<small>{{ u.register_number }} · {{ u.department }}</small>{% endif %}</td><td>{{ u.role|title }}</td><td>{{ u.phone or '—' }}</td><td><span class="status {{ u.status }}">{{ u.status }}</span></td>
+  <td>{% if u.role in ['student','driver'] %}<form method="POST" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="assign_route"><input type="hidden" name="user_id" value="{{ u.id }}"><select name="route_id"><option value="">Unassigned</option>{% for r in routes %}<option value="{{ r.id }}" {% if (u.bus_route_id if u.role == 'student' else u.driver_route_id) == r.id %}selected{% endif %}>{{ r.bus_number }} – {{ r.route_name }}</option>{% endfor %}</select><button class="btn btn-small">Save</button></form>{% else %}—{% endif %}</td>
+  <td>
+    {% if u.role != 'admin' %}
+      <form method="POST" class="inline-form" style="margin-bottom:8px">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="toggle_user"><input type="hidden" name="user_id" value="{{ u.id }}">
+        <button class="btn btn-small {% if u.status == 'active' %}btn-danger{% endif %}" type="submit">{{ 'Deactivate' if u.status == 'active' else 'Activate' }}</button>
+      </form>
+      <form method="POST" class="inline-form" style="margin-bottom:8px" onsubmit="return confirm('Reset password for {{ u.username|e }}?')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reset_password"><input type="hidden" name="user_id" value="{{ u.id }}">
+        <input type="password" name="new_password" minlength="8" required placeholder="New password" autocomplete="new-password" style="min-width:130px;max-width:170px">
+        <button class="btn btn-small" type="submit">Reset password</button>
+      </form>
+      <form method="POST" onsubmit="return confirm('Permanently delete {{ u.username|e }}? This cannot be undone.')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete_user"><input type="hidden" name="user_id" value="{{ u.id }}">
+        <button class="btn btn-danger btn-small" type="submit">Delete user</button>
+      </form>
+    {% else %}Protected{% endif %}
+  </td></tr>
+  {% endfor %}
+  </tbody></table></div>
+</section>
+<section class="panel glass"><h2>Live bus locations</h2><p class="muted">Active driver GPS positions (refreshes every 5 seconds).</p><div id="liveBusMap" class="live-map"></div><div id="liveBusList" class="muted">Waiting for active buses…</div></section>
+<section class="panel glass"><h2>Recent alerts</h2>
+{% for a in alerts %}<div class="list-row"><div><b>{{ a.title }}</b><small>{{ a.alert_type }} · {{ a.route_name or 'All routes' }} · {{ a.affected_date }} · by {{ a.username }}</small></div><a class="btn btn-primary btn-small" href="{{ url_for('whatsapp_share', alert_id=a.id) }}" target="_blank" rel="noopener">OPEN WHATSAPP</a></div>{% else %}<p class="muted">No alerts yet.</p>{% endfor %}
+</section>
+{% endblock %}
